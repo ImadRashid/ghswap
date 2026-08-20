@@ -1,0 +1,41 @@
+{
+  "name": "ghswap",
+  "version": "0.1.0",
+  "description": "Switch between multiple GitHub accounts — gh CLI auth, git identity, and HTTPS credentials — with one command.",
+  "type": "module",
+  "bin": {
+    "ghswap": "./src/cli.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "github",
+    "gh",
+    "cli",
+    "accounts",
+    "switch",
+    "credentials",
+    "git",
+    "multiple-accounts"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ImadRashid/ghswap.git"
+  },
+  "homepage": "https://github.com/ImadRashid/ghswap#readme",
+  "bugs": {
+    "url": "https://github.com/ImadRashid/ghswap/issues"
+  },
+  "author": "Imad Rashid",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {}
+}
