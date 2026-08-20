@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { parseHosts, summariseHosts } from '../src/lib/ghconfig.js';
 import { parseArgs } from '../src/cli.js';
 import { isValidProfileName, maskToken } from '../src/lib/util.js';
-import { buildHostsYml } from '../src/commands/add.js';
+import { buildHostsYml } from '../src/lib/hosts.js';
 
 const SAMPLE = `github.com:
     users:
@@ -86,8 +86,22 @@ test('parseArgs expands short flag clusters', () => {
   assert.equal(flags.json, true);
 });
 
-test('parseArgs rejects a value flag with no value', () => {
-  assert.throws(() => parseArgs(['add', '--token']), /needs a value/);
+test('parseArgs treats a bare value flag as "prompt me"', () => {
+  // `--token` with no value means prompt securely, keeping it out of history.
+  const { flags } = parseArgs(['add', '--token']);
+  assert.equal(flags.token, true);
+});
+
+test('parseArgs does not swallow a following flag as a value', () => {
+  const { flags } = parseArgs(['add', '--token', '--no-verify']);
+  assert.equal(flags.token, true);
+  assert.equal(flags.verify, false);
+});
+
+test('parseArgs still reads a real value after a value flag', () => {
+  const { flags } = parseArgs(['add', '--token', 'ghp_abc', '--host', 'example.com']);
+  assert.equal(flags.token, 'ghp_abc');
+  assert.equal(flags.host, 'example.com');
 });
 
 test('parseArgs treats everything after -- as positional', () => {

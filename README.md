@@ -43,14 +43,34 @@ Switch to which account?
 Select a number (or q to cancel):
 ```
 
-## Creating a token
+## Signing in
 
-`ghswap add` needs a personal access token. Create one at **github.com → Settings → Developer settings → Personal access tokens**.
+You sign in through your browser, the same flow as `gh auth login` — there's no access token to create by hand.
 
-- **Classic token:** tick `repo`, `read:org`, `gist`, and `workflow` for full `gh` functionality.
+- `ghswap import` reuses the credential you're **already** signed in with. Nothing to enter at all.
+- `ghswap add` opens your browser to authorise the new account, then saves it.
+
+Because signing in a second account necessarily changes which account `gh` is active as, `ghswap add` tells you before it starts and restores your previous login once the new credential is captured.
+
+<details>
+<summary>Using a personal access token instead</summary>
+
+Browser sign-in needs the [`gh` CLI](https://cli.github.com). Without it — or for a bot / CI account — pass a token directly:
+
+```sh
+ghswap add ci --token ghp_xxxxxxxxxxxx
+```
+
+Create one at **Settings → Developer settings → Personal access tokens**:
+
+- **Classic token:** tick `repo`, `read:org`, `gist`, and `workflow` for full functionality.
 - **Fine-grained token:** works for git push and most API calls; some `gh` subcommands still expect a classic token.
 
-`ghswap` verifies the token against the GitHub API when you add it, so a typo fails immediately rather than at your next push. Pass `--no-verify` to skip that (useful offline).
+Omit the value (`ghswap add ci --token`) and you'll be prompted with hidden input, so the token stays out of your shell history.
+
+</details>
+
+Either way, `ghswap` verifies the credential against the GitHub API before saving, so a bad token fails immediately rather than at your next push. Pass `--no-verify` to skip that when offline.
 
 ## Commands
 

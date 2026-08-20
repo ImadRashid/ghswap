@@ -57,10 +57,19 @@ export function parseArgs(args) {
 
       if (VALUE_FLAGS.has(key)) {
         if (value === undefined) {
-          value = args[++i];
-          if (value === undefined) throw new Error(`Flag --${key} needs a value.`);
+          const next = args[i + 1];
+          // Only consume the next argument if it looks like a value, not
+          // another flag — otherwise `--token --no-verify` would silently
+          // swallow the flag as the token.
+          if (next !== undefined && !next.startsWith('-')) {
+            value = next;
+            i++;
+          }
         }
-        flags[camel(key)] = value;
+        // A value flag with nothing after it is allowed: commands that can
+        // prompt (notably `add --token`) treat `true` as "ask me securely",
+        // which keeps secrets out of shell history.
+        flags[camel(key)] = value === undefined ? true : value;
       } else {
         flags[camel(key)] = value === undefined ? true : value;
       }
@@ -96,8 +105,8 @@ ${bold('Usage')}
   ghswap <command> [options]
 
 ${bold('Commands')}
-  ${cyan('import')} [name]      Save the account you're already logged into
-  ${cyan('add')} [name]         Save another account (prompts for a token)
+  ${cyan('import')} [name]      Save the account you're already signed into
+  ${cyan('add')} [name]         Sign in to another account via your browser
   ${cyan('use')} [name]         Switch to a profile (interactive if no name)
   ${cyan('list')}               List saved profiles
   ${cyan('status')}             Show what gh, git and your keychain report now
@@ -108,11 +117,12 @@ ${bold('Options')}
   -h, --help          Show help (works per command too)
   -v, --version       Print version
   --json              Machine-readable output for list/status
-  --dry-run           On ${cyan('use')}: show what would change, write nothing
+  --dry-run           On ${cyan('use')}/${cyan('add')}: show what would change, write nothing
+  --token <token>     On ${cyan('add')}: use a token instead of browser sign-in
 
 ${bold('Getting started')}
-  ${dim('$')} ghswap import work      ${dim('# capture your current login')}
-  ${dim('$')} ghswap add personal     ${dim('# add a second account')}
+  ${dim('$')} ghswap import work      ${dim('# save the account you already use')}
+  ${dim('$')} ghswap add personal     ${dim('# sign in to a second one')}
   ${dim('$')} ghswap use personal     ${dim('# switch')}
 `);
 }

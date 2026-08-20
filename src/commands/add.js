@@ -1,23 +1,38 @@
-import { verifyToken } from '../lib/github.js';
+import {
+  ghAuthLoginInteractive,
+  ghCurrentLogin,
+  ghInstalled,
+  ghSupportsSwitch,
+  ghSwitch,
+  ghToken,
+} from '../lib/gh.js';
+import { readLiveHosts, writeLiveHosts } from '../lib/ghconfig.js';
 import { readIdentity } from '../lib/git.js';
-import { profileExists, writeProfile, writeProfileHosts } from '../lib/profiles.js';
+import { verifyToken } from '../lib/github.js';
+import { buildHostsYml } from '../lib/hosts.js';
+import { getActive, profileExists, readProfile, readProfileHosts, writeProfile, writeProfileHosts } from '../lib/profiles.js';
 import { isValidProfileName, maskToken } from '../lib/util.js';
-import { ask, askSecret, bold, confirm, dim, info, success, warn } from '../lib/ui.js';
+import { ask, askSecret, bold, confirm, dim, info, success, warn, yellow } from '../lib/ui.js';
 
 const HELP = `Usage: ghswap add [name] [options]
 
 Save a GitHub account as a profile.
 
+By default this signs you in through your browser, the same way
+"gh auth login" does — no personal access token to create by hand.
+
 Options:
+  --login            Sign in via browser (default when gh is installed)
+  --token <token>    Use a personal access token instead of the browser
   --host <host>      GitHub host (default: github.com)
-  --token <token>    Personal access token (prompted if omitted)
   --name <name>      git user.name for this profile
   --email <email>    git user.email for this profile
   --no-verify        Skip contacting the GitHub API to validate the token
   -h, --help         Show this help
 
-The token is read interactively (hidden) when --token is not passed, so it
-does not end up in your shell history.`;
+Browser sign-in temporarily changes which account gh is signed into, in
+order to capture the new credential. Your previously active profile is
+restored afterwards, and ghswap tells you before it starts.`;
 
 export async function add(argv, flags) {
   if (flags.help) {
@@ -45,23 +60,44 @@ export async function add(argv, flags) {
     }
   }
 
-  let token = flags.token;
-  if (!token) {
-    info('');
-    info(bold(`Create a token at ${dim(`https://${host === 'github.com' ? 'github.com' : host}/settings/tokens`)}`));
-    info(dim('Classic token scopes for full CLI use: repo, read:org, gist, workflow'));
-    token = await askSecret('Paste your personal access token');
-  }
-  if (!token) throw new Error('No token provided.');
+  // Decide how to obtain the credential. Browser sign-in is the default
+  // because almost nobody creates PATs by hand; --token is the escape hatch
+  // for machines without gh, or for bot/CI accounts.
+  //
+  // `--token` with no value parses as `true`, meaning "prompt me" — that is
+  // the recommended form, since a token passed inline lands in shell history.
+  const wantsToken = Boolean(flags.token);
+  const canBrowser = ghInstalled();
+  let token = typeof flags.token === 'string' ? flags.token : null;
+  let capturedLogin = null;
 
-  let login = null;
+  if (wantsToken && !token) {
+    token = await promptForToken(host);
+  } else if (!wantsToken) {
+    if (!canBrowser) {
+      warn('gh is not installed, so browser sign-in is unavailable.');
+      info(dim('  Install it from https://cli.github.com for the easiest flow,'));
+      info(dim('  or paste a personal access token below.'));
+      info('');
+      token = await promptForToken(host);
+    } else {
+      const captured = await captureViaBrowser(host, flags);
+      if (!captured) return 1;
+      token = captured.token;
+      capturedLogin = captured.login;
+    }
+  }
+
+  if (!token) throw new Error('No token obtained; the profile was not saved.');
+
+  let login = capturedLogin;
   let apiEmail = null;
   let apiName = null;
 
   if (flags.verify === false) {
     warn('Skipping token verification (--no-verify).');
   } else {
-    info(dim('Verifying token with GitHub...'));
+    info(dim('Verifying with GitHub...'));
     const result = await verifyToken(token, host);
     if (!result.ok) {
       if (result.offline) {
@@ -75,10 +111,7 @@ export async function add(argv, flags) {
       login = result.login;
       apiEmail = result.email;
       apiName = result.name;
-      success(`Token belongs to ${bold(login)}${result.scopes.length ? dim(` (scopes: ${result.scopes.join(', ')})`) : ''}`);
-      if (!result.scopes.length) {
-        warn('No scopes reported. Fine-grained tokens are fine, but classic tokens need at least "repo".');
-      }
+      success(`Signed in as ${bold(login)}${result.scopes.length ? dim(` (scopes: ${result.scopes.join(', ')})`) : ''}`);
     }
   }
 
@@ -99,9 +132,8 @@ export async function add(argv, flags) {
     git: { name: gitName || null, email: gitEmail || null },
     token,
     createdAt: new Date().toISOString(),
+    addedVia: wantsToken ? 'token' : 'browser',
   });
-
-  // Seed a gh hosts.yml so `gh` works immediately after `ghswap use`.
   writeProfileHosts(name, buildHostsYml(host, login, token));
 
   info('');
@@ -116,17 +148,109 @@ export async function add(argv, flags) {
   return 0;
 }
 
-/** Build a hosts.yml in the layout gh itself writes. */
-export function buildHostsYml(host, login, token) {
-  const user = login || 'x-access-token';
-  return [
-    `${host}:`,
-    `    users:`,
-    `        ${user}:`,
-    `            oauth_token: ${token}`,
-    `    oauth_token: ${token}`,
-    `    user: ${user}`,
-    `    git_protocol: https`,
-    '',
-  ].join('\n');
+async function promptForToken(host) {
+  const settingsHost = host === 'github.com' ? 'github.com' : host;
+  info(bold('Create a personal access token'));
+  info(dim(`  https://${settingsHost}/settings/tokens`));
+  info(dim('  Classic token scopes for full CLI use: repo, read:org, gist, workflow'));
+  info('');
+  return askSecret('Paste your personal access token');
+}
+
+/**
+ * Sign in through the browser and capture the resulting credential.
+ *
+ * `gh auth login` necessarily changes gh's active account, so this is the one
+ * place ghswap mutates live gh state as a side effect. We say so up front,
+ * snapshot what was there, and put it back afterwards.
+ */
+async function captureViaBrowser(host, flags) {
+  const previousToken = ghToken(host);
+  const previousLogin = previousToken ? ghCurrentLogin(host) : null;
+  const previousHosts = readLiveHosts();
+  const activeProfile = getActive();
+
+  info('');
+  info(bold('Browser sign-in'));
+  info(`  gh will open ${dim(`https://${host}`)} for you to authorise the new account.`);
+  if (previousLogin) {
+    info(`  You are currently signed in as ${bold(previousLogin)}.`);
+    info(`  ghswap will restore that login when the new one is captured.`);
+  }
+
+  if (flags.dryRun) {
+    info('');
+    info(yellow('Dry run — no sign-in was started and nothing was written.'));
+    return null;
+  }
+
+  info('');
+  const go = await confirm('Open the browser to sign in now?', { default: true });
+  if (!go) {
+    info('Cancelled.');
+    return null;
+  }
+
+  const res = ghAuthLoginInteractive(host, { web: true });
+  if (res.missing) {
+    throw new Error('gh is not installed, so browser sign-in is unavailable.');
+  }
+  if (!res.ok) {
+    // gh prints its own error; restore state and let the user retry.
+    restorePrevious({ host, previousLogin, previousHosts, activeProfile });
+    throw new Error('Browser sign-in did not complete; nothing was saved.');
+  }
+
+  const token = ghToken(host);
+  const login = ghCurrentLogin(host);
+
+  if (!token) {
+    restorePrevious({ host, previousLogin, previousHosts, activeProfile });
+    throw new Error('gh reported success but no token could be read; nothing was saved.');
+  }
+
+  if (previousLogin && login && login === previousLogin) {
+    warn(`You signed in as ${login}, which is the account you were already using.`);
+    const keep = await confirm('Save it as this profile anyway?', { default: false });
+    if (!keep) {
+      restorePrevious({ host, previousLogin, previousHosts, activeProfile });
+      info('Cancelled.');
+      return null;
+    }
+  }
+
+  success(`Captured credentials for ${bold(login || 'the new account')}`);
+  restorePrevious({ host, previousLogin, previousHosts, activeProfile });
+
+  return { token, login };
+}
+
+/**
+ * Put gh back the way we found it. Prefer `gh auth switch` when the build
+ * supports it, since that keeps both accounts logged in; otherwise restore
+ * the hosts.yml we snapshotted.
+ */
+function restorePrevious({ host, previousLogin, previousHosts, activeProfile }) {
+  if (!previousLogin && !previousHosts) return;
+
+  if (previousLogin && ghSupportsSwitch() && ghSwitch(host, previousLogin)) {
+    info(dim(`  Restored gh to ${previousLogin}.`));
+    return;
+  }
+
+  // Fall back to whichever config we can put back: the live snapshot first,
+  // then the active profile's saved copy.
+  const fallback =
+    previousHosts || (activeProfile ? readProfileHosts(activeProfile) : null);
+  if (fallback) {
+    writeLiveHosts(fallback);
+    const who = previousLogin || readProfile(activeProfile)?.login;
+    info(dim(`  Restored your previous gh login${who ? ` (${who})` : ''}.`));
+    return;
+  }
+
+  warn('Could not automatically restore your previous gh login.');
+  if (activeProfile) {
+    info(dim(`  Run "ghswap use ${activeProfile}" to restore it.`));
+  }
 }
