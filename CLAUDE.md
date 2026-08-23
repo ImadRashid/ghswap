@@ -5,11 +5,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```sh
-npm test                                  # node --test test/*.test.js
+npm test                                  # node --test (auto-discovers test/)
 node --test test/unit.test.js             # single file
 node --test --test-name-pattern 'maskToken'   # single test by name
 node src/cli.js --help                    # run the local CLI
 ```
+
+The test script takes **no path argument on purpose**: `node --test test/*.test.js` relies on
+shell glob expansion, which PowerShell does not do for external commands, so it fails on
+Windows with Node 18 (Node 22 masks it by globbing internally). Bare `node --test` discovers
+`test/` itself and behaves identically everywhere.
 
 No build step, no lint config, no runtime dependencies — `src/` is what ships (`package.json` `files`).
 
