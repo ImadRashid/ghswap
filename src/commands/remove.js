@@ -2,9 +2,9 @@ import { eraseCredential } from '../lib/credentials.js';
 import { clearActive, deleteProfile, getActive, listProfiles, readProfile } from '../lib/profiles.js';
 import { bold, confirm, dim, info, select, success, warn } from '../lib/ui.js';
 
-const HELP = `Usage: ghswap remove [name] [--force] [--logout]
+const HELP = `Usage: gswap remove [name] [--force] [--logout]
 
-Delete a saved profile. This removes ghswap's copy of the token from disk.
+Delete a saved profile. This removes gswap's copy of the token from disk.
 
 By default your OS credential store is left untouched, so removing a profile
 cannot break a login you still rely on. Pass --logout to also erase the
@@ -54,7 +54,7 @@ export async function remove(argv, flags) {
   const host = profile.host || 'github.com';
 
   // Erasing touches the real OS keychain, so it only happens when explicitly
-  // requested — never as a side effect of deleting ghswap's own copy.
+  // requested — never as a side effect of deleting gswap's own copy.
   let erased = false;
   if (flags.logout) {
     if (!flags.force) {
@@ -76,7 +76,7 @@ export async function remove(argv, flags) {
     info(`  ${dim(`Erased the stored HTTPS credential for ${host}.`)}`);
   } else if (wasActive) {
     warn('That was the active profile, but your keychain was left as-is.');
-    info(dim('  Switch to another profile with "ghswap use <name>" to replace it.'));
+    info(dim('  Switch to another profile with "gswap use <name>" to replace it.'));
   }
   info(dim('Revoke the token at https://github.com/settings/tokens if it is no longer needed.'));
   return 0;

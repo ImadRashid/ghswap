@@ -54,7 +54,7 @@ export async function ask(question, { default: def } = {}) {
 /** Read a secret without echoing it to the terminal. */
 export async function askSecret(question) {
   if (!process.stdin.isTTY) {
-    // Piped input: read one line so `echo TOKEN | ghswap add ...` works in CI.
+    // Piped input: read one line so `echo TOKEN | gswap add ...` works in CI.
     const rl = createInterface();
     try {
       return (await rl.question('')).trim();

@@ -7,7 +7,7 @@ import { profileExists, writeProfile, writeProfileHosts } from '../lib/profiles.
 import { isValidProfileName } from '../lib/util.js';
 import { ask, bold, confirm, dim, info, success, warn } from '../lib/ui.js';
 
-const HELP = `Usage: ghswap import [name] [--host <host>]
+const HELP = `Usage: gswap import [name] [--host <host>]
 
 Capture the account you are ALREADY signed into as a profile, reading your
 existing gh CLI login and git identity. No token to create — it reuses the
@@ -26,7 +26,7 @@ export async function importCmd(argv, flags) {
   if (!ghInstalled()) {
     throw new Error(
       'gh is not installed, so there is no existing login to import.\n' +
-        'Install it from https://cli.github.com, or run "ghswap add <name>" to save an account manually.',
+        'Install it with "gswap install-gh", or run "gswap add <name>" to save an account manually.',
     );
   }
 
@@ -106,6 +106,6 @@ export async function importCmd(argv, flags) {
   if (identity.name) info(`  name   ${identity.name}`);
   if (identity.email) info(`  email  ${identity.email}`);
   info('');
-  info(`Now add your other account with: ${bold('ghswap add <name> --login')}`);
+  info(`Now add your other account with: ${bold('gswap add <name>')}`);
   return 0;
 }

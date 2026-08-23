@@ -1,0 +1,92 @@
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  # Lets you re-run a publish without pushing an empty commit.
+  workflow_dispatch:
+
+# Never let two publishes race; the second would fail on a taken version.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write # push the release tag
+  id-token: write # npm provenance attestation
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Run tests
+        run: npm test
+
+      # Every merge to main runs this workflow, but most merges don't bump the
+      # version. Publishing unconditionally would fail on "version already
+      # exists" and paint the branch red for ordinary commits, so decide here
+      # and make the publish itself conditional.
+      - name: Decide whether to publish
+        id: check
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$NAME@$VERSION is already on npm — nothing to publish."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Publishing $NAME@$VERSION"
+          fi
+
+      - name: Publish to npm
+        if: steps.check.outputs.publish == 'true'
+        # --provenance records a signed, verifiable link from this tarball back
+        # to the exact commit and workflow that built it. It needs the
+        # id-token permission above and a public repo.
+        #
+        # NPM_TOKEN is a granular access token with publish rights. If you
+        # later configure npm Trusted Publishing for this package, you can
+        # delete the secret and the env block entirely — OIDC covers auth.
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Tag the release
+        if: steps.check.outputs.publish == 'true'
+        env:
+          TAG: v${{ steps.check.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "$TAG"
+
+      - name: Create the GitHub release
+        if: steps.check.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.check.outputs.version }}
+          PKG: ${{ steps.check.outputs.name }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          # --generate-notes builds the changelog from merged PRs; --verify-tag
+          # makes this fail loudly if the tag push above didn't land, rather
+          # than silently creating a release pointing at nothing.
+          gh release create "$TAG" \
+            --title "$PKG $TAG" \
+            --verify-tag \
+            --generate-notes

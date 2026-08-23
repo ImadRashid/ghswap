@@ -6,16 +6,16 @@ export const isWindows = process.platform === 'win32';
 export const isMac = process.platform === 'darwin';
 
 /**
- * Root ghswap data directory. Overridable via GHSWAP_HOME for testing and
+ * Root gswap data directory. Overridable via GSWAP_HOME for testing and
  * for users who keep dotfiles in a non-standard location.
  */
-export function ghswapHome() {
-  if (process.env.GHSWAP_HOME) return path.resolve(process.env.GHSWAP_HOME);
-  return path.join(os.homedir(), '.ghswap');
+export function gswapHome() {
+  if (process.env.GSWAP_HOME) return path.resolve(process.env.GSWAP_HOME);
+  return path.join(os.homedir(), '.gswap');
 }
 
 export function profilesDir() {
-  return path.join(ghswapHome(), 'profiles');
+  return path.join(gswapHome(), 'profiles');
 }
 
 export function profileDir(name) {
@@ -23,7 +23,7 @@ export function profileDir(name) {
 }
 
 export function stateFile() {
-  return path.join(ghswapHome(), 'state.json');
+  return path.join(gswapHome(), 'state.json');
 }
 
 /**

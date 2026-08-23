@@ -6,9 +6,9 @@ import { ghConfigDir } from '../lib/paths.js';
 import { hasCommand, maskToken } from '../lib/util.js';
 import { bold, dim, green, info, warn, yellow } from '../lib/ui.js';
 
-const HELP = `Usage: ghswap status [--json]
+const HELP = `Usage: gswap status [--json]
 
-Show the live state of the machine: which profile ghswap last applied, and
+Show the live state of the machine: which profile gswap last applied, and
 what gh, git and your credential helper actually report right now.`;
 
 export async function status(argv, flags) {
@@ -97,7 +97,7 @@ export async function status(argv, flags) {
   if (warnings.length) {
     info('');
     for (const w of warnings) warn(w);
-    info(dim(`  Re-apply with: ghswap use ${active}`));
+    info(dim(`  Re-apply with: gswap use ${active}`));
   }
 
   info('');

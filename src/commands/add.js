@@ -11,10 +11,11 @@ import { readIdentity } from '../lib/git.js';
 import { verifyToken } from '../lib/github.js';
 import { buildHostsYml } from '../lib/hosts.js';
 import { getActive, profileExists, readProfile, readProfileHosts, writeProfile, writeProfileHosts } from '../lib/profiles.js';
-import { isValidProfileName, maskToken } from '../lib/util.js';
+import { pickInstaller, runInstaller } from '../lib/ghinstall.js';
+import { hasCommand, isValidProfileName, maskToken } from '../lib/util.js';
 import { ask, askSecret, bold, confirm, dim, info, success, warn, yellow } from '../lib/ui.js';
 
-const HELP = `Usage: ghswap add [name] [options]
+const HELP = `Usage: gswap add [name] [options]
 
 Save a GitHub account as a profile.
 
@@ -22,7 +23,6 @@ By default this signs you in through your browser, the same way
 "gh auth login" does — no personal access token to create by hand.
 
 Options:
-  --login            Sign in via browser (default when gh is installed)
   --token <token>    Use a personal access token instead of the browser
   --host <host>      GitHub host (default: github.com)
   --name <name>      git user.name for this profile
@@ -32,7 +32,7 @@ Options:
 
 Browser sign-in temporarily changes which account gh is signed into, in
 order to capture the new credential. Your previously active profile is
-restored afterwards, and ghswap tells you before it starts.`;
+restored afterwards, and gswap tells you before it starts.`;
 
 export async function add(argv, flags) {
   if (flags.help) {
@@ -67,20 +67,31 @@ export async function add(argv, flags) {
   // `--token` with no value parses as `true`, meaning "prompt me" — that is
   // the recommended form, since a token passed inline lands in shell history.
   const wantsToken = Boolean(flags.token);
-  const canBrowser = ghInstalled();
   let token = typeof flags.token === 'string' ? flags.token : null;
   let capturedLogin = null;
+  // How the credential was *actually* obtained, which is a different question
+  // from which flag was passed: the no-gh fallback lands on the token path
+  // without --token ever being given.
+  let tokenSource = wantsToken ? 'token' : 'browser';
 
   if (wantsToken && !token) {
     token = await promptForToken(host);
   } else if (!wantsToken) {
+    let canBrowser = ghInstalled();
+
     if (!canBrowser) {
       warn('gh is not installed, so browser sign-in is unavailable.');
-      info(dim('  Install it from https://cli.github.com for the easiest flow,'));
-      info(dim('  or paste a personal access token below.'));
       info('');
-      token = await promptForToken(host);
-    } else {
+      canBrowser = await offerGhInstall(flags);
+      if (!canBrowser) {
+        info(dim('  Falling back to a personal access token.'));
+        info('');
+        token = await promptForToken(host);
+        tokenSource = 'token';
+      }
+    }
+
+    if (canBrowser) {
       const captured = await captureViaBrowser(host, flags);
       if (!captured) return 1;
       token = captured.token;
@@ -132,7 +143,7 @@ export async function add(argv, flags) {
     git: { name: gitName || null, email: gitEmail || null },
     token,
     createdAt: new Date().toISOString(),
-    addedVia: wantsToken ? 'token' : 'browser',
+    addedVia: tokenSource,
   });
   writeProfileHosts(name, buildHostsYml(host, login, token));
 
@@ -144,8 +155,41 @@ export async function add(argv, flags) {
   if (gitEmail) info(`  email  ${gitEmail}`);
   info(`  token  ${maskToken(token)}`);
   info('');
-  info(`Switch to it with: ${bold(`ghswap use ${name}`)}`);
+  info(`Switch to it with: ${bold(`gswap use ${name}`)}`);
   return 0;
+}
+
+/**
+ * Offer to install gh in the middle of `add`, since that is exactly where the
+ * absence is felt. Returns true only once gh is genuinely on PATH, so the
+ * caller can fall straight through to the token prompt otherwise.
+ */
+async function offerGhInstall(flags) {
+  if (flags.dryRun) return false;
+
+  const installer = pickInstaller();
+  if (!installer || !installer.runnable) {
+    info(dim('  Run "gswap install-gh" to set it up for next time.'));
+    return false;
+  }
+
+  const go = await confirm(`Install gh now with ${installer.manager}?`, { default: true });
+  if (!go) return false;
+
+  info('');
+  const res = runInstaller(installer);
+  if (!res.ok) {
+    warn('gh could not be installed; continuing without it.');
+    return false;
+  }
+  if (!hasCommand('gh')) {
+    warn('gh was installed but is not on PATH yet.');
+    info(dim('  Open a new terminal to pick it up.'));
+    return false;
+  }
+
+  success('Installed gh.');
+  return true;
 }
 
 async function promptForToken(host) {
@@ -161,7 +205,7 @@ async function promptForToken(host) {
  * Sign in through the browser and capture the resulting credential.
  *
  * `gh auth login` necessarily changes gh's active account, so this is the one
- * place ghswap mutates live gh state as a side effect. We say so up front,
+ * place gswap mutates live gh state as a side effect. We say so up front,
  * snapshot what was there, and put it back afterwards.
  */
 async function captureViaBrowser(host, flags) {
@@ -175,7 +219,7 @@ async function captureViaBrowser(host, flags) {
   info(`  gh will open ${dim(`https://${host}`)} for you to authorise the new account.`);
   if (previousLogin) {
     info(`  You are currently signed in as ${bold(previousLogin)}.`);
-    info(`  ghswap will restore that login when the new one is captured.`);
+    info(`  gswap will restore that login when the new one is captured.`);
   }
 
   if (flags.dryRun) {
@@ -251,6 +295,6 @@ function restorePrevious({ host, previousLogin, previousHosts, activeProfile }) 
 
   warn('Could not automatically restore your previous gh login.');
   if (activeProfile) {
-    info(dim(`  Run "ghswap use ${activeProfile}" to restore it.`));
+    info(dim(`  Run "gswap use ${activeProfile}" to restore it.`));
   }
 }

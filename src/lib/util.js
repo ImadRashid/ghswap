@@ -61,11 +61,26 @@ export function exists(p) {
  * tokens can't be interpreted as shell syntax.
  */
 export function run(cmd, args, opts = {}) {
-  const res = spawnSync(cmd, args, {
-    encoding: 'utf8',
-    shell: false,
-    ...opts,
-  });
+  let res;
+  try {
+    res = spawnSync(cmd, args, {
+      encoding: 'utf8',
+      shell: false,
+      ...opts,
+    });
+  } catch (err) {
+    // Node refuses to spawn .bat/.cmd shims without a shell, and we will not
+    // enable one (see the comment above). Several Windows package-manager
+    // front-ends ship as exactly that, so treat the refusal as "not usable"
+    // rather than letting it crash the CLI.
+    return {
+      ok: false,
+      code: null,
+      stdout: '',
+      stderr: String(err?.message || err),
+      missing: true,
+    };
+  }
   return {
     ok: res.status === 0,
     code: res.status,

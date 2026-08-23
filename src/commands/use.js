@@ -12,7 +12,7 @@ import {
 } from '../lib/profiles.js';
 import { bold, dim, info, select, success, warn, yellow } from '../lib/ui.js';
 
-const HELP = `Usage: ghswap use [name] [--dry-run]
+const HELP = `Usage: gswap use [name] [--dry-run]
 
 Switch to a saved profile. With no name, shows an interactive picker.
 
@@ -26,7 +26,7 @@ Options:
 
 Switching never deletes credentials: storing a credential overwrites the
 entry for that host, and profiles you are not switching to are left alone.
-Use "ghswap remove" if you actually want a credential erased.`;
+Use "gswap remove" if you actually want a credential erased.`;
 
 export async function use(argv, flags) {
   if (flags.help) {
@@ -38,7 +38,7 @@ export async function use(argv, flags) {
   const profiles = listProfiles();
   if (!profiles.length) {
     warn('No profiles saved yet.');
-    info(`Add one with: ${bold('ghswap add work')}`);
+    info(`Add one with: ${bold('gswap add work')}`);
     return 1;
   }
 
@@ -66,7 +66,7 @@ export async function use(argv, flags) {
 
   const profile = readProfile(name);
   if (!profile) {
-    throw new Error(`No profile named "${name}". Run "ghswap list" to see saved profiles.`);
+    throw new Error(`No profile named "${name}". Run "gswap list" to see saved profiles.`);
   }
 
   const host = profile.host || 'github.com';
@@ -109,7 +109,7 @@ export async function use(argv, flags) {
   // entry for this host, so there is no need to erase first — and erasing
   // would mean a routine switch could destroy a keychain entry (osxkeychain
   // on macOS, Credential Manager on Windows) that the user still needs.
-  // Deletion is reserved for `ghswap remove`, which asks first.
+  // Deletion is reserved for `gswap remove`, which asks first.
   if (profile.token) {
     const helpers = credentialHelpers();
     if (!helpers.length) {
