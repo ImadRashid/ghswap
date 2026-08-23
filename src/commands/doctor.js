@@ -1,13 +1,13 @@
 import process from 'node:process';
 import fs from 'node:fs';
 import { credentialHelpers } from '../lib/git.js';
-import { ghConfigDir, ghswapHome, isWindows } from '../lib/paths.js';
+import { ghConfigDir, gswapHome, isWindows } from '../lib/paths.js';
 import { exists, hasCommand } from '../lib/util.js';
 import { bold, dim, green, info, red, yellow } from '../lib/ui.js';
 
-const HELP = `Usage: ghswap doctor
+const HELP = `Usage: gswap doctor
 
-Check that this machine has what ghswap needs, and suggest fixes.`;
+Check that this machine has what gswap needs, and suggest fixes.`;
 
 export async function doctor(argv, flags) {
   if (flags.help) {
@@ -28,7 +28,7 @@ export async function doctor(argv, flags) {
     label: 'gh CLI installed',
     ok: gh,
     warnOnly: true,
-    fix: 'Optional. Install from https://cli.github.com to manage gh auth too.',
+    fix: 'Optional. Run "gswap install-gh" to enable browser sign-in and import.',
   });
 
   const helpers = credentialHelpers();
@@ -46,8 +46,8 @@ export async function doctor(argv, flags) {
   });
 
   checks.push({
-    label: `ghswap home (${ghswapHome()})`,
-    ok: canWrite(ghswapHome()),
+    label: `gswap home (${gswapHome()})`,
+    ok: canWrite(gswapHome()),
     fix: 'Check permissions on your home directory.',
   });
 
@@ -107,7 +107,7 @@ async function canReachGitHub() {
     const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch('https://api.github.com/zen', {
       signal: controller.signal,
-      headers: { 'User-Agent': 'ghswap' },
+      headers: { 'User-Agent': 'gswap' },
     });
     clearTimeout(timer);
     return res.ok;

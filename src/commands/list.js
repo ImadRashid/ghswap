@@ -1,7 +1,7 @@
 import { getActive, listProfiles, readProfile } from '../lib/profiles.js';
 import { bold, dim, green, info, table, warn } from '../lib/ui.js';
 
-const HELP = `Usage: ghswap list [--json]
+const HELP = `Usage: gswap list [--json]
 
 List saved profiles. The active one is marked with *.`;
 
@@ -32,7 +32,7 @@ export async function list(argv, flags) {
 
   if (!profiles.length) {
     warn('No profiles saved yet.');
-    info(`Add one with: ${bold('ghswap add work')}`);
+    info(`Add one with: ${bold('gswap add work')}`);
     return 0;
   }
 

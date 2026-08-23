@@ -18,7 +18,7 @@ export async function verifyToken(token, host = 'github.com', { timeoutMs = 1000
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: 'application/vnd.github+json',
-        'User-Agent': 'ghswap',
+        'User-Agent': 'gswap',
       },
       signal: controller.signal,
     });
